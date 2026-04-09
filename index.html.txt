@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Elliott Wave Interactive Checker</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; display: flex; flex-direction: column; align-items: center; background: #f0f2f5; margin: 0; padding: 20px; }
+        #app-container { display: flex; gap: 20px; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        canvas { border: 1px solid #ccc; background: #fafafa; cursor: crosshair; border-radius: 8px; }
+        .panel { width: 350px; }
+        .rule { padding: 10px; margin-bottom: 10px; border-radius: 6px; border-left: 5px solid #ccc; background: #eee; transition: 0.3s; }
+        .pass { border-left-color: #4CAF50; background: #e8f5e9; }
+        .fail { border-left-color: #f44336; background: #ffebee; }
+        h2 { margin-top: 0; color: #333; }
+        p { font-size: 0.9em; color: #666; }
+    </style>
+</head>
+<body>
+
+    <h2>Trình Vẽ Sóng Elliott Tương Tác</h2>
+    <p>Di chuyển các điểm trên biểu đồ để kiểm tra các quy tắc sóng đẩy (Impulse Waves).</p>
+
+    <div id="app-container">
+        <canvas id="waveCanvas" width="600" height="400"></canvas>
+
+        <div class="panel">
+            <div id="rule1" class="rule">
+                <strong>Quy tắc 1:</strong> Sóng 2 không hồi quy quá điểm bắt đầu sóng 1.
+            </div>
+            <div id="rule2" class="rule">
+                <strong>Quy tắc 2:</strong> Sóng 3 không bao giờ là ngắn nhất.
+            </div>
+            <div id="rule3" class="rule">
+                <strong>Quy tắc 3:</strong> Sóng 4 không đi vào vùng giá sóng 1.
+            </div>
+            <div id="status" style="font-weight: bold; margin-top: 20px; text-align: center;"></div>
+        </div>
+    </div>
+
+<script>
+    const canvas = document.getElementById('waveCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    // Khởi tạo 6 điểm mặc định (P0 -> P5)
+    let points = [
+        {x: 50,  y: 350, label: '0'},
+        {x: 150, y: 200, label: '1'},
+        {x: 200, y: 280, label: '2'},
+        {x: 400, y: 80,  label: '3'},
+        {x: 450, y: 180, label: '4'},
+        {x: 550, y: 30,  label: '5'}
+    ];
+
+    let dragTarget = null;
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Vẽ đường nối các điểm
+        ctx.beginPath();
+        ctx.moveTo(points[0].x, points[0].y);
+        ctx.strokeStyle = '#2962FF';
+        ctx.lineWidth = 3;
+        for (let i = 1; i < points.length; i++) {
+            ctx.lineTo(points[i].x, points[i].y);
+        }
+        ctx.stroke();
+
+        // Vẽ các điểm nút
+        points.forEach((p, index) => {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 8, 0, Math.PI * 2);
+            ctx.fillStyle = (dragTarget === index) ? '#FF5252' : '#2962FF';
+            ctx.fill();
+            ctx.fillStyle = 'black';
+            ctx.fillText(p.label, p.x - 5, p.y - 15);
+        });
+
+        checkRules();
+    }
+
+    function checkRules() {
+        const [p0, p1, p2, p3, p4, p5] = points;
+        
+        // Quy tắc 1: Sóng 2 vs P0 (Lưu ý: Tọa độ Y trong Canvas càng lớn là giá càng thấp)
+        const r1 = p2.y <= p0.y;
+        updateUI('rule1', r1);
+
+        // Quy tắc 2: Độ dài sóng (Tính theo hiệu số Y)
+        const d1 = Math.abs(p1.y - p0.y);
+        const d3 = Math.abs(p3.y - p2.y);
+        const d5 = Math.abs(p5.y - p4.y);
+        const r2 = !(d3 < d1 && d3 < d5);
+        updateUI('rule2', r2);
+
+        // Quy tắc 3: Sóng 4 vs Sóng 1
+        const r3 = p4.y < p1.y; 
+        updateUI('rule3', r3);
+
+        const status = document.getElementById('status');
+        if (r1 && r2 && r3) {
+            status.innerText = "MÔ HÌNH HỢP LỆ ✅";
+            status.style.color = "green";
+        } else {
+            status.innerText = "VI PHẠM QUY TẮC ❌";
+            status.style.color = "red";
+        }
+    }
+
+    function updateUI(id, isPass) {
+        const el = document.getElementById(id);
+        el.className = isPass ? "rule pass" : "rule fail";
+    }
+
+    // Xử lý sự kiện kéo thả
+    canvas.onmousedown = (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const mouseX = e.clientX - rect.left;
+        const mouseY = e.clientY - rect.top;
+
+        points.forEach((p, i) => {
+            const dist = Math.sqrt((mouseX - p.x)**2 + (mouseY - p.y)**2);
+            if (dist < 15) dragTarget = i;
+        });
+    };
+
+    window.onmousemove = (e) => {
+        if (dragTarget !== null) {
+            const rect = canvas.getBoundingClientRect();
+            points[dragTarget].x = e.clientX - rect.left;
+            points[dragTarget].y = e.clientY - rect.top;
+            draw();
+        }
+    };
+
+    window.onmouseup = () => { dragTarget = null; draw(); };
+
+    draw(); // Chạy lần đầu
+</script>
+</body>
+</html>
